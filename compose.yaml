@@ -1,0 +1,21 @@
+# Hackwire 2026 local model stack.
+#
+# - docling-serve runs here (CPU, in Docker).
+# - S3/SQS come from the shared LocalStack on :4566 (rails monolith + vector), not from here.
+# - Ollama runs NATIVELY on the host (Docker on macOS has no GPU access, so a containerized
+#   Ollama would be CPU-only and far slower). See README.md.
+services:
+  docling:
+    image: quay.io/docling-project/docling-serve-cpu:latest
+    container_name: hackwire-docling
+    ports:
+      - '5001:5001'
+    environment:
+      - DOCLING_SERVE_ENABLE_UI=true        # Swagger/playground at http://localhost:5001/ui
+      - DOCLING_SERVE_MAX_SYNC_WAIT=600     # Large PDFs can take a while on CPU
+    volumes:
+      - docling-cache:/opt/app-root/src/.cache
+    restart: unless-stopped
+
+volumes:
+  docling-cache:
