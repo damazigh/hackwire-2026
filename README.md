@@ -6,6 +6,7 @@ Local model stack for the vector document-search hackathon feature.
 |---|---|---|---|
 | Ollama | native (Metal GPU) | 11434 | `bge-m3` embeddings, `qwen3:4b` rerank + answer |
 | docling-serve | Docker (CPU) | 5001 | PDF -> text/hierarchy -> chunks (OCR included) |
+| reranker | native (`uv`, Apple GPU via MPS) | 5002 | `Qwen3-Reranker-0.6B` relevance scores |
 | LocalStack (shared) | Docker, owned by the rails stack | 4566 | S3 + SQS, shared with the monolith (not in this compose) |
 
 ## Quick start
@@ -14,6 +15,22 @@ make setup   # once: brew install ollama, start it, pull bge-m3 + qwen3:4b
 make up      # docling-serve (first run pulls a multi-GB image)
 make status  # health check both
 ```
+
+## Reranker
+Small FastAPI app (`reranker/`) serving `Qwen/Qwen3-Reranker-0.6B`, replacing the LLM-prompted
+rerank. It runs natively with [`uv`](https://docs.astral.sh/uv/) because Docker on macOS can't use
+the Apple GPU. The first run downloads ~1.2 GB from Hugging Face into the default HF cache.
+
+```shell
+make reranker   # serves on :5002 (device: mps > cuda > cpu)
+curl -s localhost:5002/rerank -H 'content-type: application/json' -d '{
+  "query": "What steel grade is required for connection plates?",
+  "documents": ["All plate connections will be grade S275 unless noted", "Delivery by 15m reach HIAB"]
+}'
+# -> {"model":"Qwen/Qwen3-Reranker-0.6B","scores":[0.93,0.01]}   (scores in input order, 0..1)
+```
+`instruction` (optional) overrides the default judging instruction; `documents` takes 1-100 items.
+Env: `RERANKER_MODEL`, `RERANKER_MAX_LENGTH` (2048), `RERANKER_BATCH_SIZE` (8).
 
 ## Docling: produce the chunk file for ingestion
 UI/Swagger: http://localhost:5001/ui
